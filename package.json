@@ -1,0 +1,16 @@
+{
+  "name": "svoe-panel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Пульт логиста «Своё»: REST API + SQLite, без внешних зависимостей",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "reset": "node -e \"const d=require('./db');d.open();d.reset();d.close();console.log('Демо-данные пересозданы')\""
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "UNLICENSED"
+}

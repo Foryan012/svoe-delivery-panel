@@ -1,0 +1,372 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Своё · Пульт логиста</title>
+<meta name="description" content="Пульт логиста службы доставки фермерских продуктов «Своё»: вход для логиста, курьеры, маршруты, клиенты и заказы.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ================= вход ================= -->
+<div class="login" id="loginView" hidden>
+  <form class="login__card" id="loginForm" novalidate>
+    <div class="brand brand--lg"><i aria-hidden="true"></i>Своё</div>
+    <h1 class="login__title">Пульт логиста</h1>
+    <p class="login__lead">Войдите, чтобы открыть смену</p>
+
+    <label class="field-label" for="loginUser">Логин</label>
+    <input class="field" id="loginUser" name="login" autocomplete="username" spellcheck="false" required>
+
+    <label class="field-label" for="loginPass">Пароль</label>
+    <input class="field" id="loginPass" name="password" type="password" autocomplete="current-password" required>
+
+    <p class="login__err" id="loginErr" role="alert"></p>
+
+    <button class="btn btn--primary btn--block" type="submit" id="loginSubmit">Войти</button>
+
+    <p class="login__hint">Демо-доступ: <b>logist</b> / <b>svoe2026</b>.<br>Пароль меняется в меню профиля.</p>
+  </form>
+</div>
+
+<!-- ================= приложение ================= -->
+<div class="shell" id="appView" hidden>
+
+  <header class="top">
+    <div class="brand"><i aria-hidden="true"></i>Своё <span>/ пульт логиста</span></div>
+
+    <nav class="nav" aria-label="Разделы">
+      <button class="nav__btn is-active" data-view="shift">Смена</button>
+      <button class="nav__btn" data-view="clients">Клиенты <em id="navClientsCount">0</em></button>
+    </nav>
+
+    <div class="top__right">
+      <span class="top__shift mono" id="shiftLabel">смена</span>
+      <button class="ghost ghost--icon" id="btnRefresh" title="Обновить данные" aria-label="Обновить данные">↻</button>
+      <span class="api is-wait" id="apiStatus" title="Связь с сервером"><i aria-hidden="true"></i><span id="apiText">подключение</span></span>
+      <div class="user" id="userBox">
+        <button class="user__btn" id="userBtn" aria-haspopup="menu" aria-expanded="false">
+          <span class="user__av" id="userAv">—</span>
+          <span class="user__name" id="userName">—</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="user__menu" id="userMenu" role="menu" hidden>
+          <div class="user__head"><b id="userName2">—</b><span id="userRole">логист</span></div>
+          <button role="menuitem" id="btnPassword">Сменить пароль</button>
+          <button role="menuitem" id="btnHelp">Правила и подсказки</button>
+          <button role="menuitem" class="is-danger" id="btnLogout">Выйти</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden>
+    <span id="bannerText">Нет связи с API</span>
+    <button id="bannerRetry">Повторить</button>
+  </div>
+
+  <main class="main">
+
+    <!-- ---------- смена ---------- -->
+    <section class="view view--shift" id="viewShift">
+      <div class="hintbar" id="hintbar">
+        <span class="hintbar__tag">Как пользоваться</span>
+        <span>Выберите курьера слева → точку в маршруте → действие в нижней панели. Новые заказы — во вкладке «Клиенты».</span>
+        <button id="hintClose">Понятно</button>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><b class="num" id="kpiOrders">—</b><span>заказов в смене</span></div>
+        <div class="kpi"><b class="num" id="kpiDone">—</b><span>доставлено</span></div>
+        <div class="kpi kpi--ok"><b class="num" id="kpiWindow">—</b><span>в окне · неделя</span></div>
+        <div class="kpi kpi--warn"><b class="num" id="kpiRisks">—</b><span>риска опоздания</span></div>
+        <div class="kpi"><b class="num" id="kpiOff">—</b><span>курьер офлайн</span></div>
+        <div class="kpi"><b class="num" id="kpiCash">—</b><span>наличные к сдаче</span></div>
+        <div class="shiftline" id="shiftline" style="width:0%"></div>
+      </div>
+
+      <div class="shift-grid">
+        <section class="col col--left" aria-label="Курьеры">
+          <div class="pane-head">
+            <div class="pane-head__row">
+              <h2>Курьеры</h2>
+              <span class="mono" id="crewCount">—</span>
+            </div>
+            <div class="search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+              <input type="search" id="q" placeholder="Имя, маршрут или адрес" aria-label="Поиск по курьерам и адресам">
+            </div>
+            <div class="chips" id="chips">
+              <button class="chip" data-filter="all" aria-pressed="true">Все <em data-c="all">0</em></button>
+              <button class="chip" data-filter="risk" aria-pressed="false">Риск <em data-c="risk">0</em></button>
+              <button class="chip" data-filter="off" aria-pressed="false">Офлайн <em data-c="off">0</em></button>
+              <button class="chip" data-filter="ok" aria-pressed="false">В пути <em data-c="ok">0</em></button>
+              <button class="chip" data-filter="done" aria-pressed="false">Закрыли <em data-c="done">0</em></button>
+            </div>
+          </div>
+          <div id="crewList"><div class="loading">Загрузка данных…</div></div>
+        </section>
+
+        <section class="col col--center" aria-label="Маршрут выбранного курьера">
+          <div class="route-head" id="routeHead"></div>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="c-n">№</th>
+                  <th class="c-win">Окно</th>
+                  <th>Адрес</th>
+                  <th class="c-client">Клиент</th>
+                  <th class="c-pay">Оплата</th>
+                  <th class="c-st">Статус</th>
+                </tr>
+              </thead>
+              <tbody id="routeBody"></tbody>
+            </table>
+          </div>
+          <div id="actbar"></div>
+        </section>
+
+        <aside class="col col--right" aria-label="Внимание и журнал">
+          <div class="rail">
+            <div class="rail__head">
+              <h2>Требуют внимания</h2>
+              <span class="count" id="alertCount">0</span>
+            </div>
+            <div id="alerts"><div class="loading">—</div></div>
+            <div class="rail__sep"></div>
+            <div class="rail__head"><h2>Журнал смены</h2><span class="mono" id="logTime" style="color:var(--ink-3)">—</span></div>
+            <ul class="log" id="log"></ul>
+            <p class="rail__foot">Данные хранятся в SQLite на сервере. Действия в панели сразу меняют базу — обновление страницы ничего не сбросит.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ---------- клиенты ---------- -->
+    <section class="view view--clients" id="viewClients" hidden>
+      <div class="clients">
+        <div class="clients__list">
+          <div class="pane-head">
+            <div class="pane-head__row">
+              <h2>Клиенты</h2>
+              <span class="mono" id="clientCount">—</span>
+            </div>
+            <div class="search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+              <input type="search" id="clientQ" placeholder="Имя, телефон или адрес" aria-label="Поиск клиентов">
+            </div>
+            <button class="btn btn--primary btn--block" id="btnNewClient" style="margin-top:9px">+ Новый клиент</button>
+          </div>
+          <div id="clientRows"><div class="loading">Загрузка…</div></div>
+        </div>
+
+        <div class="clients__detail" id="clientDetail"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ================= диалоги ================= -->
+
+<dialog id="dlgTransfer" aria-labelledby="trTitle">
+  <div class="dlg__head">
+    <h2 id="trTitle">Передать точку</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body">
+    <p class="dlg__lead" id="trLead"></p>
+    <div class="pick" id="trList" role="radiogroup" aria-label="Кому передать точку"></div>
+    <p class="dlg__note">Курьер получит карточку изменения в приложении. Если он не в сети — задача уйдёт после синхронизации.</p>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn" data-close>Отмена</button>
+    <button class="btn btn--primary" id="trSubmit">Передать</button>
+  </div>
+</dialog>
+
+<dialog id="dlgAddr" aria-labelledby="adTitle">
+  <div class="dlg__head">
+    <h2 id="adTitle">Изменить адрес</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body">
+    <p class="dlg__lead" id="adLead"></p>
+    <label class="field-label" for="adInput">Новый адрес</label>
+    <input class="field" id="adInput" type="text" autocomplete="off" maxlength="160">
+    <p class="dlg__note">Курьер увидит старый и новый адрес рядом и подтвердит изменение.</p>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn" data-close>Отмена</button>
+    <button class="btn btn--primary" id="adSubmit">Сохранить</button>
+  </div>
+</dialog>
+
+<dialog id="dlgCancel" aria-labelledby="cnTitle">
+  <div class="dlg__head">
+    <h2 id="cnTitle">Отменить доставку?</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body">
+    <p class="dlg__lead" id="cnLead"></p>
+    <p class="dlg__note">Точка останется в маршруте с отметкой «отменена» и попадёт в отчётность. Вернуть её можно только новым заказом.</p>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn" data-close>Оставить</button>
+    <button class="btn btn--danger" id="cnSubmit">Отменить доставку</button>
+  </div>
+</dialog>
+
+<dialog id="dlgClient" aria-labelledby="clTitle">
+  <form id="clientForm" novalidate>
+    <div class="dlg__head">
+      <h2 id="clTitle">Новый клиент</h2>
+      <button type="button" class="dlg__x" data-close aria-label="Закрыть">×</button>
+    </div>
+    <div class="dlg__body">
+      <label class="field-label" for="cName">Имя и фамилия</label>
+      <input class="field" id="cName" maxlength="80" autocomplete="off" placeholder="Иванова Мария Петровна">
+
+      <label class="field-label" for="cPhone">Телефон</label>
+      <input class="field" id="cPhone" maxlength="32" autocomplete="off" inputmode="tel" placeholder="+7 916 000-00-00">
+
+      <label class="field-label" for="cAddress">Адрес доставки</label>
+      <input class="field" id="cAddress" maxlength="160" autocomplete="off" placeholder="СНТ «Ромашка», уч. 12">
+
+      <label class="field-label" for="cNote">Заметка <span class="muted">— необязательно</span></label>
+      <input class="field" id="cNote" maxlength="200" autocomplete="off" placeholder="Например: зелёный забор за магазином">
+      <p class="dlg__err" id="clientErr" role="alert"></p>
+    </div>
+    <div class="dlg__foot">
+      <button type="button" class="btn" data-close>Отмена</button>
+      <button type="submit" class="btn btn--primary" id="clientSubmit">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgOrder" aria-labelledby="orTitle">
+  <form id="orderForm" novalidate>
+    <div class="dlg__head">
+      <h2 id="orTitle">Новый заказ</h2>
+      <button type="button" class="dlg__x" data-close aria-label="Закрыть">×</button>
+    </div>
+    <div class="dlg__body">
+      <p class="order-client" id="orderClient"></p>
+
+      <label class="field-label" for="oAddress">Адрес доставки</label>
+      <input class="field" id="oAddress" maxlength="160" autocomplete="off">
+
+      <div class="grid2">
+        <div>
+          <label class="field-label" for="oAmount">Сумма, ₽</label>
+          <input class="field" id="oAmount" type="number" min="0" max="200000" step="10" inputmode="numeric" placeholder="0">
+        </div>
+        <div>
+          <label class="field-label" for="oPayment">Оплата</label>
+          <select class="field" id="oPayment">
+            <option value="cash">Наличными</option>
+            <option value="card">Картой</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label class="field-label" for="oCourier">Курьер</label>
+          <select class="field" id="oCourier"></select>
+        </div>
+        <div>
+          <label class="field-label" for="oWindow">Окно доставки</label>
+          <select class="field" id="oWindow"></select>
+        </div>
+      </div>
+      <p class="dlg__err" id="orderErr" role="alert"></p>
+    </div>
+    <div class="dlg__foot">
+      <button type="button" class="btn" data-close>Отмена</button>
+      <button type="submit" class="btn btn--primary" id="orderSubmit">Создать заказ</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgPassword" aria-labelledby="pwTitle">
+  <form id="passwordForm" novalidate>
+    <div class="dlg__head">
+      <h2 id="pwTitle">Смена пароля</h2>
+      <button type="button" class="dlg__x" data-close aria-label="Закрыть">×</button>
+    </div>
+    <div class="dlg__body">
+      <label class="field-label" for="pwCurrent">Текущий пароль</label>
+      <input class="field" id="pwCurrent" type="password" autocomplete="current-password">
+
+      <label class="field-label" for="pwNext">Новый пароль</label>
+      <input class="field" id="pwNext" type="password" autocomplete="new-password">
+
+      <label class="field-label" for="pwRepeat">Повторите новый пароль</label>
+      <input class="field" id="pwRepeat" type="password" autocomplete="new-password">
+      <p class="dlg__err" id="pwErr" role="alert"></p>
+    </div>
+    <div class="dlg__foot">
+      <button type="button" class="btn" data-close>Отмена</button>
+      <button type="submit" class="btn btn--primary" id="pwSubmit">Сменить пароль</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgHelp" aria-labelledby="helpTitle">
+  <div class="dlg__head">
+    <h2 id="helpTitle">Правила смены</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body">
+    <ul class="rules">
+      <li><span><b>Риск опоздания</b> — точка, где расчётное время вышло за окно больше чем на 15 минут.</span></li>
+      <li><span><b>Курьер офлайн</b> — нет синхронизации больше 30 минут. Маршрут при этом работает локально.</span></li>
+      <li><span><b>Передача точки</b> доступна, пока она не доставлена; после передачи риск снимается.</span></li>
+      <li><span><b>Новый заказ</b> — вкладка «Клиенты» → клиент → «Новый заказ». Заказ сразу попадает в маршрут выбранного курьера.</span></li>
+      <li><span><b>Всё сохраняется в базе</b> сразу: перезапуск сервера и обновление страницы изменения не отменяют.</span></li>
+    </ul>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn btn--danger" id="btnDemoReset">Пересоздать демо-данные</button>
+    <button class="btn btn--primary" data-close>Понятно</button>
+  </div>
+</dialog>
+
+<dialog id="dlgReset" aria-labelledby="resetTitle">
+  <div class="dlg__head">
+    <h2 id="resetTitle">Пересоздать смену?</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body">
+    <p class="dlg__lead">Все точки, клиенты и журнал будут заменены демонстрационным набором. Учётные записи логистов сохранятся. Это действие нельзя отменить.</p>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn" data-close>Отмена</button>
+    <button class="btn btn--danger" id="resetConfirm">Пересоздать</button>
+  </div>
+</dialog>
+
+<dialog id="dlgPhoto" aria-labelledby="phTitle">
+  <div class="dlg__head">
+    <h2 id="phTitle">Фотоотчёт курьера</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body photo-body">
+    <img id="phImg" alt="Фото с места доставки">
+    <p class="dlg__lead" id="phLead"></p>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn" data-close>Закрыть</button>
+    <button class="btn btn--primary" id="phInvoice">Накладная</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
