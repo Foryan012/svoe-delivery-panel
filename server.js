@@ -299,9 +299,51 @@ const routes = [
   ["POST", /^\/api\/admin\/reset$/, (ctx) => db.reset(ctx.user.name)]
 ];
 
+/* ------------------------------------------------------------------ */
+/* API приложения курьера                                              */
+/* ------------------------------------------------------------------ */
+
+async function handleCourier(req, res, url) {
+  if (req.method === "POST" && url.pathname === "/api/courier/login") {
+    const body = await readBody(req);
+    return sendJson(res, 200, db.courierLogin(body.phone, body.pin));
+  }
+
+  const auth = String(req.headers.authorization || "");
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const courier = db.courierByToken(token);
+  if (!courier) return sendError(res, 401, "Нужен вход курьера");
+
+  if (req.method === "GET" && url.pathname === "/api/courier/route") {
+    return sendJson(res, 200, db.courierRoute(courier.id));
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/courier/logout") {
+    return sendJson(res, 200, db.courierLogout(token));
+  }
+
+  let match = url.pathname.match(/^\/api\/courier\/stops\/(\d+)\/deliver$/);
+  if (req.method === "POST" && match) {
+    const body = await readBody(req);
+    return sendJson(res, 200, db.courierDeliver(courier.id, Number(match[1]), body.done_at));
+  }
+
+  match = url.pathname.match(/^\/api\/courier\/stops\/(\d+)\/report$/);
+  if (req.method === "POST" && match) {
+    const body = await readBody(req);
+    return sendJson(res, 200, db.courierReport(courier.id, Number(match[1]), body));
+  }
+
+  return sendError(res, 404, "Метод курьерского API не найден");
+}
+
 async function handleApi(req, res, url) {
   const match = url.pathname.match(/^\/api(\/.*)$/);
   if (!match) return sendError(res, 404, "Метод API не найден");
+
+  if (url.pathname.startsWith("/api/courier/")) {
+    return handleCourier(req, res, url);
+  }
 
   const user = currentUser(req);
   const serviceUser = TOKEN && req.headers["x-panel-token"] === TOKEN

@@ -1,4 +1,4 @@
-﻿# Пульт логиста «Своё»
+# Пульт логиста «Своё»
 
 Рабочее веб-приложение логиста для доставки фермерских продуктов: вход по аккаунту,
 курьеры и маршруты, риски опозданий, передача точек, изменение адреса,
@@ -100,6 +100,24 @@ curl -H "X-Panel-Token: $PANEL_TOKEN" http://localhost:8080/api/state
 `409` — конфликт (точка доставлена, смена закрыта, логин занят), `413` — большое тело,
 `429` — слишком много попыток входа, `503` — база недоступна. Формат: `{"error": "текст"}`.
 
+## Приложение курьера (PyMobile)
+
+В папке `courier/` — отдельное мобильное приложение на Python для курьеров.
+Оно работает с этим же сервером через API `/api/courier/*`: вход по телефону и PIN
+(последние 4 цифры номера), маршрут, отметка «Доставлено», фотоотчёт «Никого дома»
+с камеры и офлайн-очередь. Подробности — `courier/README.md`.
+
+```bash
+cd courier
+pip install pymobile-framework
+python -m pymobile run --web     # превью в браузере
+python -m pymobile setup-sdk     # один раз, для сборки APK
+python -m pymobile build --native
+```
+
+Курьерский API: `POST /api/courier/login` (phone, pin), `GET /api/courier/route`,
+`POST /api/courier/stops/:id/deliver`, `POST /api/courier/stops/:id/report`
+(причина, фото в data URL, комментарий, client_uuid). Доступ по Bearer-токену.
 ## Структура базы (`data/svoe.db`)
 
 | Таблица | Колонки |

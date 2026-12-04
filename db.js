@@ -51,6 +51,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
 
+CREATE TABLE IF NOT EXISTS courier_sessions (
+  token      TEXT PRIMARY KEY,
+  courier_id TEXT NOT NULL REFERENCES couriers(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_courier_sessions ON courier_sessions (courier_id);
+
 CREATE TABLE IF NOT EXISTS clients (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT NOT NULL,
@@ -319,6 +327,109 @@ function sessionUser(token) {
 
 function deleteSession(token) {
   if (token) handle().prepare("DELETE FROM sessions WHERE token = ?").run(String(token));
+}
+
+/* ------------------------------------------------------------------ */
+/* курьеры: вход с телефона и работа с маршрутом                      */
+/* ------------------------------------------------------------------ */
+
+function normalizePhone(value) {
+  return String(value || "").replace(/\D/g, "").slice(-10);
+}
+
+function courierByPhone(phone) {
+  const last10 = normalizePhone(phone);
+  if (last10.length < 10) return null;
+  const list = handle().prepare("SELECT * FROM couriers").all();
+  return list.find((c) => normalizePhone(c.phone) === last10) || null;
+}
+
+/** Демо-PIN — последние 4 цифры номера курьера. */
+function courierPin(courier) {
+  const digits = String(courier.phone || "").replace(/\D/g, "");
+  return digits.slice(-4) || "0000";
+}
+
+function courierPublic(row) {
+  return { id: row.id, name: row.name, route: row.route_no, area: row.area, phone: row.phone };
+}
+
+function courierLogin(phone, pin) {
+  const courier = courierByPhone(phone);
+  if (!courier) throw new ApiError(401, "Курьер с таким телефоном не найден");
+  if (String(pin || "").trim() !== courierPin(courier)) throw new ApiError(401, "Неверный PIN");
+
+  const token = crypto.randomBytes(24).toString("hex");
+  handle().prepare("INSERT INTO courier_sessions (token, courier_id, created_at) VALUES (?, ?, ?)")
+    .run(token, courier.id, nowStamp());
+
+  return { token, courier: courierPublic(courier), pinHint: "последние 4 цифры телефона" };
+}
+
+function courierByToken(token) {
+  if (!token) return null;
+  return handle().prepare(
+    `SELECT c.* FROM courier_sessions s JOIN couriers c ON c.id = s.courier_id WHERE s.token = ?`
+  ).get(String(token)) || null;
+}
+
+function courierLogout(token) {
+  if (token) handle().prepare("DELETE FROM courier_sessions WHERE token = ?").run(String(token));
+  return { ok: true };
+}
+
+function courierRoute(courierId) {
+  const state = getState();
+  const courier = state.couriers.find((c) => c.id === courierId);
+  if (!courier) throw new ApiError(404, "Курьер не найден");
+
+  const stops = state.stops
+    .filter((s) => s.courierId === courierId)
+    .map((s) => ({
+      id: s.id,
+      seq: s.seq,
+      win: s.win,
+      address: s.address,
+      client: s.client,
+      phone: s.phone,
+      amount: s.amount,
+      payment: s.payment,
+      status: s.status,
+      outcome: s.outcome,
+      lateMin: s.lateMin,
+      moved: s.moved,
+      items: s.items,
+      report: s.report
+    }));
+
+  return {
+    serverTime: state.serverTime,
+    shift: state.shift,
+    courier: {
+      id: courier.id,
+      name: courier.name,
+      route: courier.route,
+      area: courier.area,
+      phone: courier.phone
+    },
+    stops
+  };
+}
+
+function assertOwnStop(courierId, stopId) {
+  const stop = getStop(stopId);
+  if (stop.courier_id !== courierId) throw new ApiError(403, "Это точка другого курьера");
+  return stop;
+}
+
+function courierDeliver(courierId, stopId, doneAt) {
+  assertOwnStop(courierId, stopId);
+  return deliverStop(stopId, doneAt, "Курьер");
+}
+
+function courierReport(courierId, stopId, payload) {
+  assertOwnStop(courierId, stopId);
+  return addReport(stopId, payload, "Курьер");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1110,6 +1221,12 @@ module.exports = {
   createSession,
   sessionUser,
   deleteSession,
+  courierLogin,
+  courierByToken,
+  courierLogout,
+  courierRoute,
+  courierDeliver,
+  courierReport,
   publicUser,
   plural,
   DB_PATH

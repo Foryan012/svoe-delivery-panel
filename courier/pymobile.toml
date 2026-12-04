@@ -1,0 +1,33 @@
+#:schema pymobile.schema.json
+# Приложение курьера «Своё» — PyMobile.
+
+[app]
+name = "Своё Курьер"
+package = "com.svoe.courier"
+version = "0.1.0"
+version_code = 1
+
+entrypoint = "main.py"
+source_dir = "."
+
+min_sdk = 24
+target_sdk = 36
+orientation = "portrait"
+
+permissions = [
+    "android.permission.INTERNET",
+    "android.permission.CAMERA",
+    "android.permission.VIBRATE",
+]
+
+abis = ["arm64-v8a"]
+output_dir = "apk"
+optimize = false
+strip_debug = true
+
+exclude = [
+    "**/__pycache__/**",
+    "**/*.pyc",
+    "*.md",
+    "apk/**",
+]

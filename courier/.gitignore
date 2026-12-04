@@ -1,0 +1,5 @@
+apk/
+__pycache__/
+*.pyc
+.pymobile/
+shots/
