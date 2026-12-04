@@ -24,6 +24,7 @@ from pymobile import (
     Image,
     Label,
     ListTile,
+    ProgressBar,
     Row,
     ScrollView,
     Screen,
@@ -51,6 +52,7 @@ GREEN_SOFT = "#DCEAE2"
 AMBER = "#9A5B00"
 AMBER_SOFT = "#F7E8CE"
 RED = "#9B211A"
+RED_SOFT = "#F5DCD8"
 
 REASONS = [
     ("not_home", "Никого дома"),
@@ -60,14 +62,14 @@ REASONS = [
 ]
 REASON_LABEL = dict(REASONS)
 
-MONO = Style(font_size=12, color=INK3, letter_spacing=1)
-LABEL = Style(font_size=15, color=INK3)
+MONO = Style(font_size=11, color=INK3, letter_spacing=1.2, text_transform="uppercase")
 MUTED = Style(font_size=14, color=INK2)
 CARD = Style(
     background=SURFACE,
-    border=Border(width=2, color=INK),
+    border=Border(width=1, color=LINE),
     corner_radius=14,
     padding=EdgeInsets.all(14),
+    width="match",
 )
 
 
@@ -84,6 +86,28 @@ def hhmm(iso: str) -> str:
 
 def now_iso() -> str:
     return datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def mono(text: str, color: str = INK3) -> Label:
+    return Label(str(text).upper(), style=Style(font_size=11, color=color, letter_spacing=1.2))
+
+
+def chip(text: str, fg: str, bg: str) -> Label:
+    return Label(
+        text,
+        style=Style(
+            font_size=13,
+            bold=True,
+            color=fg,
+            background=bg,
+            padding=EdgeInsets.symmetric(horizontal=8, vertical=4),
+            corner_radius=6,
+        ),
+    )
+
+
+def card(*children: Widget, spacing: int = 8) -> Column:
+    return Column(*children, spacing=spacing, style=CARD)
 
 
 # ---------------------------------------------------------------------------
@@ -104,16 +128,12 @@ class State:
         self.online = True
         self.error = ""
 
-    # --- сохранение ---------------------------------------------------
-
     def save(self) -> None:
         self.app.storage["server"] = self.server
         self.app.storage["token"] = self.token
         self.app.storage["courier"] = self.courier
         self.app.storage["route"] = self.route
         self.app.storage["queue"] = self.queue
-
-    # --- данные маршрута ----------------------------------------------
 
     def stops(self) -> list[dict]:
         return list((self.route or {}).get("stops", []))
@@ -141,8 +161,6 @@ class State:
             "failed": len(failed),
             "cash": cash,
         }
-
-    # --- сеть ---------------------------------------------------------
 
     def refresh_route(self) -> bool:
         try:
@@ -191,7 +209,7 @@ class State:
             return False
         except ApiError as exc:
             self.online = True
-            if exc.status == 409:  # уже отмечено — считаем успехом
+            if exc.status == 409:
                 self._apply_local(kind, payload)
                 return True
             self.error = str(exc)
@@ -212,7 +230,6 @@ class State:
         return self._send("report", payload)
 
     def flush(self) -> int:
-        """Отправляет очередь. Возвращает число ушедших операций."""
         if not self.queue:
             return 0
         api = Api(self.server, self.token)
@@ -260,34 +277,36 @@ class LoginScreen(Screen):
         )
         self.pin = TextInput(placeholder="PIN", password=True, max_length=6)
         self.server = TextInput(placeholder=DEFAULT_SERVER, value=STATE.server)
-        self.error_label = Label(self.error, style=Style(font_size=15, color=RED))
+        self.error_label = Label(self.error, style=Style(font_size=14, color=RED))
 
         return ScrollView(
             Column(
-                Spacer(24),
-                Label("Своё", style=Style(font_size=32, bold=True, color=GREEN)),
-                Label("Приложение курьера", style=Style(font_size=18, color=INK2)),
-                Spacer(16),
-                Label("ТЕЛЕФОН", style=MONO),
-                self.phone,
-                Label("PIN", style=MONO),
-                self.pin,
-                Label("СЕРВЕР", style=MONO),
-                self.server,
-                self.error_label,
-                Spacer(8),
-                Button(
-                    "Войти",
-                    variant=ButtonVariant.PRIMARY,
-                    on_press=self.submit,
-                    style=Style(min_height=60),
+                Spacer(48),
+                Label("Своё", style=Style(font_size=34, bold=True, color=GREEN)),
+                Label("Приложение курьера", style=Style(font_size=16, color=INK2)),
+                Spacer(28),
+                card(
+                    mono("Телефон"),
+                    self.phone,
+                    mono("PIN"),
+                    self.pin,
+                    mono("Сервер"),
+                    self.server,
+                    self.error_label,
+                    Button(
+                        "Войти",
+                        variant=ButtonVariant.PRIMARY,
+                        on_press=self.submit,
+                        style=Style(min_height=60),
+                    ),
+                    spacing=10,
                 ),
-                Spacer(12),
+                Spacer(14),
                 Label(
-                    "PIN — последние 4 цифры номера телефона. Сервер — адрес пульта логиста.",
+                    "PIN — последние 4 цифры номера телефона.\nСервер — адрес пульта логиста.",
                     style=Style(font_size=13, color=INK3),
                 ),
-                spacing=8,
+                spacing=4,
                 style=Style(padding=EdgeInsets.all(20)),
             ),
             style=Style(background=PAPER),
@@ -343,29 +362,30 @@ class RouteScreen(Screen):
         next_stop = STATE.next_stop()
 
         header = Column(
-            Label(
-                f"Маршрут {courier.get('route', '—')}",
-                style=Style(font_size=15, color=INK3, letter_spacing=1),
-            ),
+            mono(f"Маршрут {courier.get('route', '—')} · {shift.get('start', '')}–{shift.get('end', '')}"),
             Label(
                 f"{left} из {counts['total']} осталось",
-                style=Style(font_size=28, bold=True, color=INK),
+                style=Style(font_size=30, bold=True, color=INK),
             ),
-            Label(shift.get("label", "смена не загружена"), style=MUTED),
-            spacing=2,
+            ProgressBar(counts["done"], maximum=max(counts["total"], 1)),
+            spacing=6,
         )
 
         if STATE.online:
             status = Label(
-                "На связи. Маршрут обновлён.",
-                style=Style(font_size=14, color=GREEN, background=GREEN_SOFT, padding=10, corner_radius=8),
+                "На связи · маршрут обновлён",
+                style=Style(font_size=13, color=GREEN, background=GREEN_SOFT,
+                            padding=EdgeInsets.symmetric(horizontal=12, vertical=8),
+                            corner_radius=8),
             )
         else:
             queued = len(STATE.queue)
-            tail = f" — {queued} ждёт отправки" if queued else ""
+            tail = f" · {queued} ждёт отправки" if queued else ""
             status = Label(
-                f"Нет сети. Работаем офлайн{tail}.",
-                style=Style(font_size=14, color=AMBER, background=AMBER_SOFT, padding=10, corner_radius=8),
+                f"Нет сети · работаем офлайн{tail}",
+                style=Style(font_size=13, color=AMBER, background=AMBER_SOFT,
+                            padding=EdgeInsets.symmetric(horizontal=12, vertical=8),
+                            corner_radius=8),
             )
 
         blocks: list[Widget] = [header, status]
@@ -375,37 +395,35 @@ class RouteScreen(Screen):
 
         rest = [s for s in STATE.stops() if next_stop is None or s.get("id") != next_stop.get("id")]
         if rest:
-            blocks.append(Label("ДАЛЬШЕ ПО МАРШРУТУ", style=MONO))
+            blocks.append(mono("Дальше по маршруту"))
             for item in rest:
                 blocks.append(self.row(item))
         elif next_stop is None:
             blocks.append(
-                Label(
-                    "На сегодня точек нет. Маршрут появится после синхронизации.",
-                    style=MUTED,
-                )
+                Label("На сегодня точек нет. Маршрут появится после синхронизации.", style=MUTED)
             )
 
-        blocks.append(Spacer(8))
+        blocks.append(Spacer(6))
         blocks.append(
             Row(
                 Button(
                     "Смена",
                     variant=ButtonVariant.OUTLINED,
                     on_press=lambda: self.app.push(ShiftScreen()),
-                    style=Style(weight=1, min_height=52),
+                    style=Style(min_height=50),
                 ),
                 Button(
                     "Обновить",
+                    variant=ButtonVariant.TEXT,
                     on_press=self.reload,
-                    style=Style(weight=1, min_height=52),
+                    style=Style(min_height=50),
                 ),
                 spacing=8,
             )
         )
 
         return ScrollView(
-            Column(*blocks, spacing=10, style=Style(padding=EdgeInsets.all(16))),
+            Column(*blocks, spacing=12, style=Style(padding=EdgeInsets.all(16))),
             style=Style(background=PAPER),
         )
 
@@ -416,41 +434,31 @@ class RouteScreen(Screen):
 
     def next_card(self, item: dict) -> Widget:
         late = item.get("lateMin") or 0
-        chip = (
-            Label(
-                f"+{late} мин",
-                style=Style(font_size=13, bold=True, color=AMBER, background=AMBER_SOFT, padding=6, corner_radius=6),
-            )
-            if late
-            else Label("в графике", style=Style(font_size=13, bold=True, color=GREEN))
-        )
+        badge = chip(f"+{late} мин", AMBER, AMBER_SOFT) if late else chip("в графике", GREEN, GREEN_SOFT)
 
-        return Column(
-            Label(f"СЛЕДУЮЩАЯ · ТОЧКА {item['seq']}", style=MONO),
-            Label(item.get("address", ""), style=Style(font_size=24, bold=True, color=INK)),
+        return card(
+            mono(f"Следующая · точка {item['seq']}"),
+            Label(item.get("address", ""), style=Style(font_size=23, bold=True, color=INK)),
             Row(
-                chip,
+                badge,
                 Label(f"{item.get('win', '')} · {item.get('client', '')}", style=MUTED),
                 spacing=8,
                 align=Align.CENTER,
             ),
-            Row(
-                Button(
-                    "Позвонить",
-                    variant=ButtonVariant.OUTLINED,
-                    on_press=lambda: self.call(item),
-                    style=Style(weight=1, min_height=52),
-                ),
-                Button(
-                    "Открыть точку",
-                    variant=ButtonVariant.PRIMARY,
-                    on_press=lambda: self.app.push(StopScreen(stop_id=item["id"])),
-                    style=Style(weight=1, min_height=52),
-                ),
-                spacing=8,
+            Spacer(4),
+            Button(
+                "Открыть точку",
+                variant=ButtonVariant.PRIMARY,
+                on_press=lambda: self.app.push(StopScreen(stop_id=item["id"])),
+                style=Style(min_height=56),
+            ),
+            Button(
+                "Позвонить",
+                variant=ButtonVariant.OUTLINED,
+                on_press=lambda: self.call(item),
+                style=Style(min_height=50),
             ),
             spacing=8,
-            style=CARD,
         )
 
     def row(self, item: dict) -> Widget:
@@ -489,37 +497,44 @@ class StopScreen(Screen):
             return Column(
                 Label("Точка не найдена", style=Style(color=RED)),
                 Button("К маршруту", on_press=self.app.pop),
+                spacing=12,
+                style=Style(padding=EdgeInsets.all(16)),
             )
 
         counts = STATE.counts()
         status = item.get("status")
         outcome = item.get("outcome")
-        amount = money(item.get("amount", 0))
-        pay = "наличными" if item.get("payment") == "cash" else "картой"
+        late = item.get("lateMin") or 0
 
-        blocks = [
-            Button(
-                "← Маршрут",
-                variant=ButtonVariant.TEXT,
-                on_press=self.app.pop,
-                style=Style(min_height=44),
-            ),
-            Label(f"ТОЧКА {item['seq']} ИЗ {counts['total']}", style=MONO),
+        blocks: list[Widget] = [
+            Row(Button("← Маршрут", variant=ButtonVariant.TEXT, on_press=self.app.pop,
+                       style=Style(min_height=44))),
+            mono(f"Точка {item['seq']} из {counts['total']}"),
             Label(item.get("address", ""), style=Style(font_size=24, bold=True, color=INK)),
-            Label(f"{item.get('win', '')} · {item.get('client', '')}", style=MUTED),
-            Label(f"{item.get('phone', '')}", style=Style(font_size=16, color=INK2)),
-            Divider(inset=0),
-            Label(f"{amount} · {pay}", style=Style(font_size=18, bold=True, color=INK)),
         ]
+
+        if late:
+            blocks.append(Row(chip(f"+{late} мин", AMBER, AMBER_SOFT)))
+
+        blocks.append(
+            card(
+                mono("Клиент"),
+                Label(item.get("client", ""), style=Style(font_size=18, bold=True, color=INK)),
+                Label(item.get("phone", ""), style=Style(font_size=15, color=INK2)),
+                Divider(),
+                Label(f"{item.get('win', '')} · доставка", style=MUTED),
+                Label(money(item.get("amount", 0)), style=Style(font_size=22, bold=True, color=INK)),
+                Label(
+                    "наличными" if item.get("payment") == "cash" else "оплачено картой",
+                    style=Style(font_size=13, color=INK3),
+                ),
+                spacing=6,
+            )
+        )
 
         if status == "pending" and not outcome:
             blocks.extend(
                 [
-                    Button(
-                        "Позвонить",
-                        on_press=self.call,
-                        style=Style(min_height=54),
-                    ),
                     Spacer(4),
                     Button(
                         "Доставлено",
@@ -529,30 +544,35 @@ class StopScreen(Screen):
                     ),
                     Button(
                         "Никого дома",
-                        variant=ButtonVariant.DANGER,
+                        variant=ButtonVariant.OUTLINED,
                         on_press=self.not_home,
                         style=Style(min_height=56, background=SURFACE, border=Border(width=2, color=RED)),
                     ),
-                    Button(
-                        "Перенести",
-                        variant=ButtonVariant.OUTLINED,
-                        on_press=self.move,
-                        style=Style(min_height=52),
+                    Row(
+                        Button("Позвонить", variant=ButtonVariant.TEXT, on_press=self.call,
+                               style=Style(min_height=48)),
+                        Button("Перенести", variant=ButtonVariant.TEXT, on_press=self.move,
+                               style=Style(min_height=48)),
+                        spacing=8,
                     ),
                 ]
             )
         elif status == "done":
             blocks.append(
-                Label(
-                    f"Доставлено в {hhmm(item.get('doneAt', ''))}",
-                    style=Style(font_size=18, bold=True, color=GREEN),
+                Row(
+                    chip("доставлено", GREEN, GREEN_SOFT),
+                    Label(hhmm(item.get("doneAt", "")), style=MUTED),
+                    spacing=8,
+                    align=Align.CENTER,
                 )
             )
         else:
             blocks.append(
-                Label(
-                    f"Нет дома · {REASON_LABEL.get(outcome or '', '')}",
-                    style=Style(font_size=18, bold=True, color=AMBER),
+                Row(
+                    chip("нет дома", AMBER, AMBER_SOFT),
+                    Label(REASON_LABEL.get(outcome or "", ""), style=MUTED),
+                    spacing=8,
+                    align=Align.CENTER,
                 )
             )
 
@@ -602,15 +622,13 @@ class ReasonScreen(Screen):
 
         return ScrollView(
             Column(
-                Button(
-                    "← Точка",
-                    variant=ButtonVariant.TEXT,
-                    on_press=self.app.pop,
-                    style=Style(min_height=44),
-                ),
+                Row(Button("← Точка", variant=ButtonVariant.TEXT, on_press=self.app.pop,
+                           style=Style(min_height=44))),
+                mono(f"Точка {item.get('seq', '')}"),
                 Label(item.get("address", ""), style=Style(font_size=20, bold=True, color=INK)),
-                Spacer(6),
+                Spacer(4),
                 Label("Выберите причину — дальше нужно будет фото", style=MUTED),
+                Spacer(4),
                 *buttons,
                 spacing=10,
                 style=Style(padding=EdgeInsets.all(16)),
@@ -635,45 +653,31 @@ class PhotoScreen(Screen):
 
     def build(self) -> Widget:
         item = STATE.stop(self.stop_id) or {}
-        preview: Widget
-        if self.photo_path:
-            preview = Image(self.photo_path, fit="cover", style=Style(height=220, corner_radius=10))
-        else:
-            preview = Label(
-                "Фото не сделано",
-                style=Style(font_size=16, color=INK3, padding=40, background=SURFACE, corner_radius=10),
-            )
-
-        self.comment = TextInput(placeholder="Комментарий (необязательно)", max_length=200, multiline=True)
-        self.hint_label = Label(self.hint, style=Style(font_size=14, color=INK2))
+        self.comment = TextInput(placeholder="Комментарий (необязательно)", max_length=200,
+                                 multiline=True)
+        self.hint_label = Label(self.hint, style=Style(font_size=13, color=INK3))
 
         return ScrollView(
             Column(
-                Button(
-                    "← Назад",
-                    variant=ButtonVariant.TEXT,
-                    on_press=self.app.pop,
-                    style=Style(min_height=44),
-                ),
-                Label(
-                    REASON_LABEL.get(self.reason, "Нет дома"),
-                    style=Style(font_size=15, color=AMBER, bold=True),
-                ),
+                Row(Button("← Назад", variant=ButtonVariant.TEXT, on_press=self.app.pop,
+                           style=Style(min_height=44))),
+                Row(chip(REASON_LABEL.get(self.reason, "Нет дома"), AMBER, AMBER_SOFT)),
                 Label(item.get("address", ""), style=Style(font_size=20, bold=True, color=INK)),
-                preview,
+                self._preview(),
                 self.hint_label,
                 Button(
-                    "Сфотографировать" if not self.photo_path else "Переснять",
-                    variant=ButtonVariant.PRIMARY,
+                    "Сфотографировать" if not self.photo_bytes else "Переснять",
+                    variant=ButtonVariant.PRIMARY if not self.photo_bytes else ButtonVariant.OUTLINED,
                     on_press=self.take_photo,
                     style=Style(min_height=60),
                 ),
                 self.comment,
-                Spacer(4),
                 Button(
-                    "Отправить",
+                    "Отправить логисту",
+                    variant=ButtonVariant.PRIMARY,
                     on_press=self.send,
-                    style=Style(min_height=64),
+                    enabled=bool(self.photo_bytes),
+                    style=Style(min_height=60),
                 ),
                 spacing=10,
                 style=Style(padding=EdgeInsets.all(16)),
@@ -681,12 +685,34 @@ class PhotoScreen(Screen):
             style=Style(background=PAPER),
         )
 
+    def _preview(self) -> Widget:
+        if not self.photo_bytes:
+            return Column(
+                Label("Фото не сделано", style=Style(font_size=15, color=INK3)),
+                Label("Без фото отчёт не уйдёт", style=Style(font_size=12, color=INK3)),
+                spacing=4,
+                style=Style(background=SURFACE, border=Border(width=1, color=LINE),
+                            corner_radius=12, padding=EdgeInsets.all(28),
+                            align=Align.CENTER, width="match"),
+            )
+
+        size = max(1, round(len(self.photo_bytes) / 1024))
+        if getattr(self.app, "platform", "desktop") == "android":
+            return Image(self.photo_path, fit="cover", style=Style(height=240, corner_radius=12))
+
+        return Column(
+            Label("Фото прикреплено", style=Style(font_size=16, bold=True, color=GREEN)),
+            Label(f"{size} КБ · в превью камера недоступна", style=Style(font_size=12, color=GREEN)),
+            spacing=4,
+            style=Style(background=GREEN_SOFT, corner_radius=12,
+                        padding=EdgeInsets.all(24), align=Align.CENTER, width="match"),
+        )
+
     def take_photo(self) -> None:
         if getattr(self.app, "platform", "desktop") == "android":
             picked = self.app.pick_image()
             if picked is None:
                 self.hint = "Съёмка отменена"
-                self.hint_label.text = self.hint
                 return
             self.photo_path = str(picked.path)
             self.photo_bytes = Path(picked.path).read_bytes()
@@ -694,7 +720,6 @@ class PhotoScreen(Screen):
             demo = APP_DIR / "assets" / "demo-photo.jpg"
             if not demo.exists():
                 self.hint = "На этом устройстве камера недоступна"
-                self.hint_label.text = self.hint
                 return
             self.photo_path = str(demo)
             self.photo_bytes = demo.read_bytes()
@@ -706,7 +731,7 @@ class PhotoScreen(Screen):
     def send(self) -> None:
         if not self.photo_bytes:
             self.hint = "Сначала сделайте фото"
-            self.hint_label.text = self.hint
+            self.refresh()
             return
 
         encoded = base64.b64encode(self.photo_bytes).decode("ascii")
@@ -733,39 +758,34 @@ class ShiftScreen(Screen):
         courier = STATE.courier or {}
         queued = len(STATE.queue)
 
+        def stat(label: str, value: str, color: str = INK) -> Row:
+            return Row(
+                Label(label, style=MUTED),
+                Spacer(8),
+                Label(value, style=Style(font_size=18, bold=True, color=color)),
+            )
+
         return ScrollView(
             Column(
-                Button(
-                    "← Маршрут",
-                    variant=ButtonVariant.TEXT,
-                    on_press=self.app.pop,
-                    style=Style(min_height=44),
-                ),
-                Label("ИТОГИ СМЕНЫ", style=MONO),
+                Row(Button("← Маршрут", variant=ButtonVariant.TEXT, on_press=self.app.pop,
+                           style=Style(min_height=44))),
+                mono("Итоги смены"),
                 Label(courier.get("name", ""), style=Style(font_size=22, bold=True, color=INK)),
                 Spacer(4),
-                Column(
-                    Row(
-                        Label("Доставлено", style=MUTED),
-                        Label("", style=Style(weight=1)),
-                        Label(f"{counts['done']} из {counts['total']}", style=Style(font_size=18, bold=True)),
-                    ),
-                    Row(
-                        Label("Нет дома", style=MUTED),
-                        Label("", style=Style(weight=1)),
-                        Label(str(counts["failed"]), style=Style(font_size=18, bold=True, color=AMBER)),
-                    ),
-                    Row(
-                        Label("Наличные к сдаче", style=MUTED),
-                        Label("", style=Style(weight=1)),
-                        Label(money(counts["cash"]), style=Style(font_size=18, bold=True, color=GREEN)),
-                    ),
+                card(
+                    stat("Доставлено", f"{counts['done']} из {counts['total']}"),
+                    Divider(),
+                    stat("Нет дома", str(counts["failed"]), AMBER),
+                    Divider(),
+                    stat("Наличные к сдаче", money(counts["cash"]), GREEN),
                     spacing=10,
-                    style=CARD,
                 ),
-                Label(
-                    f"В очереди: {queued}" if queued else "Все действия отправлены",
-                    style=Style(font_size=14, color=AMBER if queued else GREEN),
+                Row(
+                    chip(
+                        f"в очереди: {queued}" if queued else "всё отправлено",
+                        AMBER if queued else GREEN,
+                        AMBER_SOFT if queued else GREEN_SOFT,
+                    )
                 ),
                 Button(
                     "Синхронизировать",
@@ -773,9 +793,9 @@ class ShiftScreen(Screen):
                     on_press=self.sync,
                     style=Style(min_height=56),
                 ),
-                Spacer(10),
-                Button("Выйти из аккаунта", variant=ButtonVariant.OUTLINED, on_press=self.logout,
-                       style=Style(min_height=50)),
+                Spacer(8),
+                Button("Выйти из аккаунта", variant=ButtonVariant.TEXT, on_press=self.logout,
+                       style=Style(min_height=48)),
                 spacing=10,
                 style=Style(padding=EdgeInsets.all(16)),
             ),
