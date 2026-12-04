@@ -264,7 +264,7 @@ STATE: State
 
 
 class LoginScreen(Screen):
-    title = "Вход"
+    title = "Вход в аккаунт"
 
     def __init__(self) -> None:
         super().__init__()
@@ -283,7 +283,7 @@ class LoginScreen(Screen):
             Column(
                 Spacer(48),
                 Label("Своё", style=Style(font_size=34, bold=True, color=GREEN)),
-                Label("Приложение курьера", style=Style(font_size=16, color=INK2)),
+                Label("Вход в аккаунт курьера", style=Style(font_size=16, color=INK2)),
                 Spacer(28),
                 card(
                     mono("Телефон"),
@@ -303,7 +303,7 @@ class LoginScreen(Screen):
                 ),
                 Spacer(14),
                 Label(
-                    "PIN — последние 4 цифры номера телефона.\nСервер — адрес пульта логиста.",
+                    "PIN выдаёт логист. По умолчанию — последние 4 цифры номера.\nЗабыли код — попросите логиста выдать новый.",
                     style=Style(font_size=13, color=INK3),
                 ),
                 spacing=4,
@@ -362,6 +362,19 @@ class RouteScreen(Screen):
         next_stop = STATE.next_stop()
 
         header = Column(
+            Row(
+                Row(
+                    Label(courier.get("name", ""), style=Style(font_size=14, bold=True, color=INK2)),
+                    Button(
+                        "Аккаунт",
+                        variant=ButtonVariant.TEXT,
+                        on_press=lambda: self.app.push(AccountScreen()),
+                        style=Style(min_height=40),
+                    ),
+                    spacing=6,
+                    align=Align.CENTER,
+                ),
+            ),
             mono(f"Маршрут {courier.get('route', '—')} · {shift.get('start', '')}–{shift.get('end', '')}"),
             Label(
                 f"{left} из {counts['total']} осталось",
@@ -750,6 +763,67 @@ class PhotoScreen(Screen):
         self.app.reset(RouteScreen())
 
 
+def logout(app: App) -> None:
+    """Завершает сессию курьера и возвращает на экран входа."""
+    try:
+        Api(STATE.server, STATE.token).logout()
+    except Exception:  # noqa: BLE001 — выход не должен падать
+        pass
+    STATE.token = ""
+    STATE.route = None
+    STATE.queue = []
+    STATE.save()
+    app.reset(LoginScreen())
+
+
+class AccountScreen(Screen):
+    title = "Аккаунт"
+
+    def build(self) -> Widget:
+        courier = STATE.courier or {}
+        online = STATE.online
+
+        return ScrollView(
+            Column(
+                Row(Button("← Назад", variant=ButtonVariant.TEXT, on_press=self.app.pop,
+                           style=Style(min_height=44))),
+                mono("Вы вошли как"),
+                Label(courier.get("name", ""), style=Style(font_size=24, bold=True, color=INK)),
+                Label(courier.get("phone", ""), style=Style(font_size=16, color=INK2)),
+                Spacer(6),
+                card(
+                    mono("Маршрут"),
+                    Label(str(courier.get("route", "—")), style=Style(font_size=18, bold=True, color=INK)),
+                    Divider(),
+                    mono("Зона"),
+                    Label(courier.get("area", ""), style=Style(font_size=15, color=INK2)),
+                    Divider(),
+                    mono("Сервер"),
+                    Label(STATE.server, style=Style(font_size=13, color=INK3)),
+                    spacing=6,
+                ),
+                Row(
+                    chip("на связи" if online else "офлайн", GREEN if online else AMBER,
+                         GREEN_SOFT if online else AMBER_SOFT),
+                ),
+                Spacer(6),
+                Button(
+                    "Выйти из аккаунта",
+                    variant=ButtonVariant.OUTLINED,
+                    on_press=self.logout,
+                    style=Style(min_height=52, background=SURFACE,
+                                border=Border(width=2, color=RED)),
+                ),
+                spacing=10,
+                style=Style(padding=EdgeInsets.all(16)),
+            ),
+            style=Style(background=PAPER),
+        )
+
+    def logout(self) -> None:
+        logout(self.app)
+
+
 class ShiftScreen(Screen):
     title = "Смена"
 
@@ -814,15 +888,7 @@ class ShiftScreen(Screen):
         self.refresh()
 
     def logout(self) -> None:
-        try:
-            Api(STATE.server, STATE.token).logout()
-        except Exception:  # noqa: BLE001 — выход не должен падать
-            pass
-        STATE.token = ""
-        STATE.route = None
-        STATE.queue = []
-        STATE.save()
-        self.app.reset(LoginScreen())
+        logout(self.app)
 
 
 # ---------------------------------------------------------------------------

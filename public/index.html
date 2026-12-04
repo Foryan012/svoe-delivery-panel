@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -217,6 +217,23 @@
   <div class="dlg__foot">
     <button class="btn" data-close>Оставить</button>
     <button class="btn btn--danger" id="cnSubmit">Отменить доставку</button>
+  </div>
+</dialog>
+
+<dialog id="dlgAccess" aria-labelledby="acTitle">
+  <div class="dlg__head">
+    <h2 id="acTitle">Доступ курьера</h2>
+    <button class="dlg__x" data-close aria-label="Закрыть">×</button>
+  </div>
+  <div class="dlg__body">
+    <p class="dlg__lead" id="acLead"></p>
+    <div class="ac-row"><span class="mono">Телефон</span><b id="acPhone"></b></div>
+    <div class="ac-row"><span class="mono">PIN</span><span class="ac-pin" id="acPin">задан</span></div>
+    <p class="dlg__note">PIN нужен курьеру для входа в приложение. Если курьер забыл код — выдайте новый: старый сразу перестанет работать.</p>
+  </div>
+  <div class="dlg__foot">
+    <button class="btn" data-close>Закрыть</button>
+    <button class="btn btn--primary" id="acReset">Выдать новый PIN</button>
   </div>
 </dialog>
 

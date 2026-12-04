@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 /**
  * Слой данных пульта «Своё».
@@ -29,7 +29,9 @@ CREATE TABLE IF NOT EXISTS couriers (
   route_no     INTEGER NOT NULL UNIQUE,
   area         TEXT NOT NULL,
   phone        TEXT NOT NULL,
-  last_sync_at TEXT NOT NULL
+  last_sync_at TEXT NOT NULL,
+  pin_hash     TEXT,
+  pin_salt     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -202,6 +204,8 @@ function open(file) {
   ensureColumn(db, "stops", "client_id", "client_id INTEGER REFERENCES clients(id)");
   ensureColumn(db, "events", "actor", "actor TEXT");
   ensureColumn(db, "stops", "outcome", "outcome TEXT");
+  ensureColumn(db, "couriers", "pin_hash", "pin_hash TEXT");
+  ensureColumn(db, "couriers", "pin_salt", "pin_salt TEXT");
   ensureColumn(db, "stops", "items", "items TEXT");
 
   const { c } = db.prepare("SELECT COUNT(*) AS c FROM couriers").get();
@@ -354,10 +358,39 @@ function courierPublic(row) {
   return { id: row.id, name: row.name, route: row.route_no, area: row.area, phone: row.phone };
 }
 
+function setCourierPin(conn, courierId, pin) {
+  const salt = crypto.randomBytes(12).toString("hex");
+  (conn || handle()).prepare("UPDATE couriers SET pin_hash = ?, pin_salt = ? WHERE id = ?")
+    .run(hashPassword(String(pin), salt), salt, String(courierId));
+}
+
+function pinMatches(courier, pin) {
+  const value = String(pin || "").trim();
+  if (!courier.pin_hash || !courier.pin_salt) return value === courierPin(courier);
+  const attempt = Buffer.from(hashPassword(value, courier.pin_salt), "hex");
+  const known = Buffer.from(courier.pin_hash, "hex");
+  if (attempt.length !== known.length) return false;
+  return crypto.timingSafeEqual(attempt, known);
+}
+
+/** Логист выдаёт новый PIN; код показывается один раз. */
+function resetCourierPin(courierId, actor) {
+  const courier = getCourier(courierId);
+  const pin = String(1000 + Math.floor(Math.random() * 9000));
+  tx((conn) => {
+    setCourierPin(conn, courier.id, pin);
+    log(conn, "access", `Логист выдал новый PIN курьеру ${courier.name}`, courier.id, null, actor);
+  });
+  return { ok: true, courierId: courier.id, pin };
+}
+
 function courierLogin(phone, pin) {
   const courier = courierByPhone(phone);
   if (!courier) throw new ApiError(401, "Курьер с таким телефоном не найден");
-  if (String(pin || "").trim() !== courierPin(courier)) throw new ApiError(401, "Неверный PIN");
+  if (!pinMatches(courier, pin)) throw new ApiError(401, "Неверный PIN");
+
+  /* старые базы: сохраняем PIN в виде хеша при первом входе */
+  if (!courier.pin_hash) setCourierPin(null, courier.id, String(pin).trim());
 
   const token = crypto.randomBytes(24).toString("hex");
   handle().prepare("INSERT INTO courier_sessions (token, courier_id, created_at) VALUES (?, ?, ?)")
@@ -562,9 +595,9 @@ function seed() {
     const stopIds = new Map();
 
     CREW.forEach((cfg, ci) => {
-      insertCourier.run(
-        cfg.id, cfg.name, cfg.route, cfg.area, phoneFor(ci + 3), minutesAgo(cfg.sync)
-      );
+      const phone = phoneFor(ci + 3);
+      insertCourier.run(cfg.id, cfg.name, cfg.route, cfg.area, phone, minutesAgo(cfg.sync));
+      setCourierPin(conn, cfg.id, phone.replace(/\D/g, "").slice(-4));
 
       const addrs = buildAddresses(cfg);
       addrs.forEach((addr, i) => {
@@ -1222,6 +1255,7 @@ module.exports = {
   sessionUser,
   deleteSession,
   courierLogin,
+  resetCourierPin,
   courierByToken,
   courierLogout,
   courierRoute,

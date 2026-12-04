@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 /**
  * Пульт логиста «Своё» — HTTP-сервер и REST API.
@@ -255,6 +255,8 @@ const routes = [
   }],
 
   ["POST", /^\/api\/couriers\/([A-Za-z0-9_-]+)\/sms$/, (ctx, id) => db.smsCourier(id, ctx.user.name)],
+
+  ["POST", /^\/api\/couriers\/([A-Za-z0-9_-]+)\/pin$/, (ctx, id) => db.resetCourierPin(id, ctx.user.name)],
 
   ["GET", /^\/api\/clients$/, (ctx) => ({
     clients: db.listClients(ctx.query.get("q") || "")

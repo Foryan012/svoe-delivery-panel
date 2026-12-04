@@ -384,6 +384,7 @@
       "</div>" +
       '<div class="route-head__acts">' +
         '<button class="btn" data-act="route-sheet" title="Печатный путевой лист на A4">Путевой лист</button>' +
+        '<button class="btn" data-act="access" title="Телефон и PIN курьера">Доступ</button>' +
         '<button class="btn" data-act="call">Позвонить</button>' +
         '<button class="btn" data-act="sms-crew">SMS курьеру</button>' +
       "</div>";
@@ -684,6 +685,15 @@
     const s = S.stop ? stopById(S.stop) : null;
     if (!s) return;
 
+    if (act === "access") {
+      $("acLead").innerHTML = "Курьер <b>" + esc(c.name) + "</b> · маршрут " + c.route;
+      $("acPhone").textContent = c.phone;
+      $("acPin").textContent = "задан";
+      $("acPin").classList.remove("is-new");
+      $("acReset").dataset.courier = c.id;
+      $("dlgAccess").showModal();
+      return;
+    }
     if (act === "invoice") {
       window.open("/documents/invoice/" + s.id, "_blank");
       return;
@@ -978,6 +988,19 @@
       "Доставка отменена."
     );
     if (ok) $("dlgCancel").close();
+  });
+
+  $("acReset").addEventListener("click", async () => {
+    const id = $("acReset").dataset.courier;
+    if (!id) return;
+    try {
+      const res = await api("/couriers/" + id + "/pin", { method: "POST" });
+      $("acPin").textContent = res.pin;
+      $("acPin").classList.add("is-new");
+      toast("Новый PIN: " + res.pin + ". Передайте его курьеру.");
+    } catch (err) {
+      toast(err.message, true);
+    }
   });
 
   if ($("btnRefresh")) $("btnRefresh").addEventListener("click", () => load(true));

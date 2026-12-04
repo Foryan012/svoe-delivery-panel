@@ -73,6 +73,7 @@ db.close();
 | GET   | `/api/couriers` | — | Курьеры с прогрессом и статусом |
 | GET   | `/api/couriers/:id` | — | Курьер и его точки |
 | POST  | `/api/couriers/:id/sms` | — | Напоминание курьеру |
+| POST  | `/api/couriers/:id/pin` | — | Выдать новый PIN курьеру (возвращается один раз) |
 | GET   | `/api/clients?q=` | — | Клиенты с поиском |
 | POST  | `/api/clients` | `{"name":"…","phone":"…","address":"…","note":"…"}` | Новый клиент |
 | GET   | `/api/clients/:id` | — | Клиент и его заказы |

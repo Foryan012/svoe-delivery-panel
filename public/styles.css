@@ -502,3 +502,11 @@ tbody tr.is-notdel td{background:#FFFCF7}
 #dlgPhoto{width:auto;max-width:min(820px,92vw)}
 .photo-body img{max-width:min(760px,84vw);max-height:62vh;border-radius:6px;
   border:1px solid var(--line);display:block;margin-bottom:4px}
+
+/* ---------- доступ курьера ---------- */
+.ac-row{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 0;border-bottom:1px solid var(--line-2)}
+.ac-row .mono{color:var(--ink-3);font-size:9.5px}
+.ac-row b{font-size:14px}
+.ac-pin{font-family:var(--mono);font-size:20px;font-weight:700;letter-spacing:.18em;color:var(--green)}
+.ac-pin.is-new{color:var(--ink);background:var(--green-s);padding:2px 8px;border-radius:4px}
