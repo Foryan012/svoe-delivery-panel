@@ -23,10 +23,40 @@ python -m pymobile run --gui        # окно Tk на этой машине
 
 ```bash
 python -m pymobile setup-sdk
-python -m pymobile build --native    # → apk/svoe-courier-0.1.0.apk
+python -m pymobile build --native    # → apk/courier-0.1.0.apk (debug-ключ)
 ```
 
 Минимальная версия — Android 7.0 (API 24), только `arm64-v8a`.
+
+### Релизная подпись
+
+Релиз подписывается собственным ключом; пароли передаются только через переменные
+окружения, чтобы не попасть в историю команд:
+
+```bash
+cd courier
+python -m pymobile build --native \
+  --keystore ~/.pymobile/keys/svoe-release.jks --key-alias svoe
+```
+
+с `PYMOBILE_KS_PASS` и `PYMOBILE_KEY_PASS` в окружении.
+Собранный APK: `apk/courier-0.1.0.apk` (≈ 17 МБ), проверка подписи —
+`sdk/build-tools/35.0.0/apksigner.bat verify --print-certs apk/courier-0.1.0.apk`.
+
+Установка на телефон по USB-кабелю (отладка по ADB):
+
+```bash
+python -m pymobile install apk/courier-0.1.0.apk
+```
+
+### Windows: известная проблема PyMobile 0.16
+
+`setup-sdk` ищет `bin/javac` без расширения `.exe` и на Windows падает с
+`JDK extraction produced no directory with bin/javac`, хотя JDK распакован.
+Обход: `JAVA_HOME` на распакованный JDK (`~/.andro/jdk-17.0.13+11`)
+и `ANDROID_HOME` на `~/.andro/sdk`, проверку в `pymobile/compiler/toolchain.py`
+поправить на `javac.exe`/`javac.bat`, а установку докачать повторным
+`pymobile build --native`.
 
 ## Вход
 
@@ -74,6 +104,13 @@ python -m pymobile build --native    # → apk/svoe-courier-0.1.0.apk
   с уникальным `client_uuid`; при повторной отправке сервер не создаёт дубль.
 - Кнопка «Синхронизировать» на экране смены отправляет очередь; статус сети виден
   на экране маршрута.
+- **Автосинхронизация.** Каждые 30 секунд приложение само отправляет очередь изменений
+  и обновляет маршрут (`AUTO_SYNC_MS` в `main.py`); пока ждёт ответа — второй запуск
+  не начинается. После обновления экран маршрута перерисовывается, а плашка показывает
+  время последней синхронизации. Без токена таймер ничего не делает — офлайн-очередь
+  продолжает копиться и уходит при следующем запуске.
+- Очередь отправляется и при ручном входе в маршрут, поэтому таймер — страховка,
+  а не единственный канал.
 
 ## Файлы
 

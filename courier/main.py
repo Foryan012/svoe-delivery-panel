@@ -127,6 +127,9 @@ class State:
         self.queue = app.storage.get("queue", default=[]) or []
         self.online = True
         self.error = ""
+        self.syncing = False
+        self.last_sent = 0
+        self.last_sync_at = ""
 
     def save(self) -> None:
         self.app.storage["server"] = self.server
@@ -167,6 +170,7 @@ class State:
             self.route = Api(self.server, self.token).route()
             self.online = True
             self.error = ""
+            self.last_sync_at = datetime.now().strftime("%H:%M")
             self.save()
             return True
         except NetworkError:
@@ -346,6 +350,10 @@ class LoginScreen(Screen):
 class RouteScreen(Screen):
     title = "Маршрут"
 
+    def on_sync(self) -> None:
+        if self.is_current:
+            self.refresh()
+
     def on_show(self) -> None:
         # первый показ уже получил свежий маршрут при входе — сеть не дёргаем дважды
         if not getattr(self, "_shown_once", False):
@@ -385,8 +393,9 @@ class RouteScreen(Screen):
         )
 
         if STATE.online:
+            updated = STATE.last_sync_at or hhmm((STATE.route or {}).get("serverTime", ""))
             status = Label(
-                "На связи · маршрут обновлён",
+                f"На связи · обновлено {updated}",
                 style=Style(font_size=13, color=GREEN, background=GREEN_SOFT,
                             padding=EdgeInsets.symmetric(horizontal=12, vertical=8),
                             corner_radius=8),
@@ -896,6 +905,33 @@ class ShiftScreen(Screen):
 # ---------------------------------------------------------------------------
 
 
+AUTO_SYNC_MS = 30_000
+
+
+def _sync_job() -> bool:
+    """Фоновая задача: отправить очередь и обновить маршрут."""
+    STATE.last_sent = STATE.flush()
+    STATE.last_ok = STATE.refresh_route()
+    return True
+
+
+def _finish_sync(app: App) -> None:
+    STATE.syncing = False
+    screen = app.screen
+    if screen is not None and hasattr(screen, "on_sync"):
+        screen.on_sync()
+
+
+def _auto_sync(app: App) -> None:
+    if not STATE.token or STATE.syncing:
+        return
+    STATE.syncing = True
+    try:
+        app.run_job(_sync_job).then(lambda *_: _finish_sync(app))
+    except Exception:  # noqa: BLE001 — таймер не должен падать
+        STATE.syncing = False
+
+
 def main() -> None:
     global STATE
     theme = Theme("svoe", {
@@ -911,6 +947,8 @@ def main() -> None:
     })
     app = App("Своё Курьер", theme=theme)
     STATE = State(app)
+
+    app.set_interval(AUTO_SYNC_MS, lambda: _auto_sync(app))
 
     if STATE.token and STATE.courier:
         app.run(RouteScreen())
